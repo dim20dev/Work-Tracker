@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Work Tracker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;600&display=swap');
+
+:root {
+–bg: #0e0e0e;
+–surface: #161616;
+–surface2: #1f1f1f;
+–border: #2e2e2e;
+–accent: #f0c040;
+–accent2: #e05a00;
+–text: #f0ede8;
+–muted: #888;
+–green: #4caf50;
+–red: #e05a50;
+}
+
+- { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+background: var(–bg);
+color: var(–text);
+font-family: ‘IBM Plex Sans’, sans-serif;
+min-height: 100vh;
+display: flex;
+flex-direction: column;
+align-items: center;
+}
+
+/* ── SCREENS ── */
+.screen { display: none; width: 100%; max-width: 480px; padding: 0 0 100px; }
+.screen.active { display: block; }
+
+/* ── TOP DATE AREA ── */
+#date-display {
+background: var(–surface);
+border-bottom: 2px solid var(–accent);
+padding: 28px 20px 22px;
+text-align: center;
+cursor: pointer;
+position: relative;
+transition: background 0.15s;
+}
+#date-display:hover { background: var(–surface2); }
+#date-display .label { font-family: ‘IBM Plex Mono’, monospace; font-size: 11px; color: var(–muted); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 6px; }
+#date-display .big-date { font-family: ‘Bebas Neue’, sans-serif; font-size: 54px; color: var(–accent); line-height: 1; letter-spacing: 2px; }
+#date-display .sub-date { font-family: ‘IBM Plex Mono’, monospace; font-size: 13px; color: var(–muted); margin-top: 4px; }
+#date-display .tap-hint { font-size: 10px; color: var(–muted); margin-top: 8px; opacity: 0.6; }
+
+/* ── DATE PICKER OVERLAY ── */
+#date-picker-overlay {
+display: none;
+position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 200;
+align-items: flex-start; justify-content: center; padding-top: 80px;
+}
+#date-picker-overlay.show { display: flex; }
+.date-picker-box {
+background: var(–surface);
+border: 1px solid var(–border);
+border-top: 3px solid var(–accent);
+padding: 24px;
+width: 340px;
+border-radius: 2px;
+max-height: 80vh;
+overflow-y: auto;
+}
+.date-picker-box h3 { font-family: ‘Bebas Neue’, monospace; font-size: 22px; color: var(–accent); margin-bottom: 16px; }
+.date-picker-row { display: flex; gap: 10px; margin-bottom: 14px; }
+.date-picker-row select, .date-picker-row input {
+flex: 1; background: var(–surface2); border: 1px solid var(–border); color: var(–text);
+padding: 10px; font-family: ‘IBM Plex Mono’, monospace; font-size: 14px; border-radius: 1px;
+}
+.recent-dates { margin-top: 14px; }
+.recent-dates .label { font-size: 11px; color: var(–muted); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 8px; }
+.recent-date-btn {
+display: block; width: 100%; background: var(–surface2); border: 1px solid var(–border);
+color: var(–text); padding: 10px 14px; margin-bottom: 6px; cursor: pointer;
+font-family: ‘IBM Plex Mono’, monospace; font-size: 13px; text-align: left;
+transition: border-color 0.1s, background 0.1s;
+}
+.recent-date-btn:hover { border-color: var(–accent); background: #222; }
+.dp-actions { display: flex; gap: 10px; margin-top: 16px; }
+.btn-confirm { flex: 1; background: var(–accent); color: #000; border: none; padding: 12px; font-family: ‘Bebas Neue’, sans-serif; font-size: 18px; cursor: pointer; }
+.btn-cancel { background: none; border: 1px solid var(–border); color: var(–muted); padding: 12px 18px; cursor: pointer; font-family: ‘IBM Plex Sans’, sans-serif; }
+
+/* ── MAIN TRACKER ── */
+.section-title {
+font-family: ‘IBM Plex Mono’, monospace; font-size: 11px; color: var(–muted);
+letter-spacing: 2px; text-transform: uppercase; padding: 18px 20px 8px;
+border-bottom: 1px solid var(–border);
+}
+.worker-row {
+display: flex; align-items: center; gap: 12px;
+padding: 14px 20px; border-bottom: 1px solid var(–border);
+transition: background 0.1s;
+}
+.worker-row:hover { background: var(–surface2); }
+.worker-num { font-family: ‘IBM Plex Mono’, monospace; font-size: 11px; color: var(–muted); width: 18px; }
+.worker-name {
+flex: 1; font-size: 15px; font-weight: 400; color: var(–text);
+font-family: ‘IBM Plex Sans’, sans-serif;
+}
+.worker-name.empty { color: var(–muted); font-style: italic; }
+.check-wrap { position: relative; }
+.check-wrap input[type=checkbox] { display: none; }
+.check-box {
+width: 32px; height: 32px; border: 2px solid var(–border);
+display: flex; align-items: center; justify-content: center;
+cursor: pointer; transition: all 0.15s; background: var(–surface2);
+}
+.check-box.checked { border-color: var(–green); background: var(–green); }
+.check-box .tick { font-size: 18px; color: #000; display: none; }
+.check-box.checked .tick { display: block; }
+
+/* ── SAVE BUTTON ── */
+.save-area { padding: 20px; }
+.btn-save {
+width: 100%; background: var(–accent); color: #000; border: none;
+padding: 16px; font-family: ‘Bebas Neue’, sans-serif; font-size: 22px;
+cursor: pointer; letter-spacing: 2px; transition: opacity 0.15s;
+}
+.btn-save:hover { opacity: 0.85; }
+.save-status {
+text-align: center; margin-top: 8px; font-family: ‘IBM Plex Mono’, monospace;
+font-size: 12px; color: var(–muted); min-height: 18px;
+}
+.save-status.ok { color: var(–green); }
+.save-status.err { color: var(–red); }
+
+/* ── BOTTOM NAV ── */
+.bottom-nav {
+position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+width: 100%; max-width: 480px;
+background: var(–surface); border-top: 2px solid var(–border);
+display: flex; z-index: 100;
+}
+.nav-btn {
+flex: 1; background: none; border: none; color: var(–muted);
+padding: 14px 10px 12px; cursor: pointer; font-family: ‘IBM Plex Mono’, monospace;
+font-size: 11px; letter-spacing: 1px; text-transform: uppercase;
+display: flex; flex-direction: column; align-items: center; gap: 4px;
+transition: color 0.15s, background 0.15s;
+}
+.nav-btn .nav-icon { font-size: 20px; }
+.nav-btn.active { color: var(–accent); border-top: 2px solid var(–accent); margin-top: -2px; }
+.nav-btn:hover { background: var(–surface2); }
+
+/* ── SETTINGS ── */
+.settings-wrap { padding: 20px; }
+.settings-wrap h2 { font-family: ‘Bebas Neue’, sans-serif; font-size: 30px; color: var(–accent); margin-bottom: 18px; }
+.name-edit-row { display: flex; gap: 10px; margin-bottom: 10px; align-items: center; }
+.name-edit-row span { font-family: ‘IBM Plex Mono’, monospace; font-size: 12px; color: var(–muted); width: 20px; }
+.name-edit-row input {
+flex: 1; background: var(–surface2); border: 1px solid var(–border); color: var(–text);
+padding: 10px 12px; font-family: ‘IBM Plex Sans’, sans-serif; font-size: 14px;
+border-radius: 1px; transition: border-color 0.1s;
+}
+.name-edit-row input:focus { outline: none; border-color: var(–accent); }
+.btn-save-names {
+width: 100%; margin-top: 16px; background: var(–accent2); color: #fff; border: none;
+padding: 14px; font-family: ‘Bebas Neue’, sans-serif; font-size: 20px; cursor: pointer;
+}
+
+/* ── GOOGLE DRIVE SETUP ── */
+.drive-section {
+margin-top: 28px; padding-top: 20px; border-top: 1px solid var(–border);
+}
+.drive-section h3 { font-family: ‘Bebas Neue’, sans-serif; font-size: 22px; color: var(–text); margin-bottom: 6px; }
+.drive-section p { font-size: 13px; color: var(–muted); margin-bottom: 14px; line-height: 1.6; }
+.drive-status { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(–red); }
+.status-dot.connected { background: var(–green); }
+.status-label { font-family: ‘IBM Plex Mono’, monospace; font-size: 13px; }
+.btn-drive {
+width: 100%; background: #4285f4; color: #fff; border: none;
+padding: 13px; font-family: ‘IBM Plex Sans’, sans-serif; font-size: 14px;
+font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px;
+}
+.btn-drive img { width: 20px; height: 20px; }
+
+/* ── MONTHLY / PREVIOUS ── */
+.reports-wrap { padding: 20px; }
+.reports-wrap h2 { font-family: ‘Bebas Neue’, sans-serif; font-size: 30px; color: var(–accent); margin-bottom: 18px; }
+.report-card {
+background: var(–surface2); border: 1px solid var(–border);
+padding: 16px 18px; margin-bottom: 10px;
+display: flex; align-items: center; justify-content: space-between;
+border-left: 3px solid var(–accent2);
+}
+.report-card .rc-info .rc-date { font-family: ‘IBM Plex Mono’, monospace; font-size: 14px; font-weight: 600; }
+.report-card .rc-info .rc-meta { font-size: 12px; color: var(–muted); margin-top: 3px; }
+.btn-open-report {
+background: none; border: 1px solid var(–accent); color: var(–accent);
+padding: 8px 14px; font-family: ‘IBM Plex Mono’, monospace; font-size: 12px;
+cursor: pointer; transition: background 0.15s;
+}
+.btn-open-report:hover { background: var(–accent); color: #000; }
+.empty-state { text-align: center; padding: 50px 20px; color: var(–muted); font-family: ‘IBM Plex Mono’, monospace; font-size: 13px; }
+
+/* ── MONTH SELECTOR ── */
+.month-nav { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.month-nav button {
+background: var(–surface2); border: 1px solid var(–border); color: var(–text);
+width: 36px; height: 36px; cursor: pointer; font-size: 16px;
+}
+.month-nav .month-label { flex: 1; text-align: center; font-family: ‘Bebas Neue’, sans-serif; font-size: 22px; color: var(–accent); }
+
+/* ── OVERLAY ── */
+.overlay-msg {
+position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 500;
+display: none; align-items: center; justify-content: center;
+}
+.overlay-msg.show { display: flex; }
+.overlay-box { background: var(–surface); border-top: 3px solid var(–green); padding: 30px 36px; text-align: center; }
+.overlay-box .o-icon { font-size: 40px; margin-bottom: 12px; }
+.overlay-box p { font-family: ‘IBM Plex Mono’, monospace; font-size: 14px; color: var(–text); }
+
+/* scrollbar */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: var(–bg); }
+::-webkit-scrollbar-thumb { background: var(–border); }
+</style>
+
+</head>
+<body>
+
+<!-- ═══ DATE PICKER OVERLAY ═══ -->
+
+<div id="date-picker-overlay">
+  <div class="date-picker-box">
+    <h3>SELECT DATE</h3>
+    <div class="date-picker-row">
+      <input type="date" id="dp-input">
+    </div>
+    <div class="recent-dates">
+      <div class="label">Recent Dates</div>
+      <div id="recent-dates-list"></div>
+    </div>
+    <div class="dp-actions">
+      <button class="btn-cancel" onclick="closeDatePicker()">Cancel</button>
+      <button class="btn-confirm" onclick="confirmDate()">CONFIRM</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ SUCCESS OVERLAY ═══ -->
+
+<div class="overlay-msg" id="success-overlay">
+  <div class="overlay-box">
+    <div class="o-icon">✅</div>
+    <p id="success-msg">Saved successfully!</p>
+  </div>
+</div>
+
+<!-- ═══ DATE HEADER (always visible) ═══ -->
+
+<div id="date-display" onclick="openDatePicker()" style="width:100%;max-width:480px;">
+  <div class="label">CURRENT DATE — TAP TO CHANGE</div>
+  <div class="big-date" id="hdr-date">—</div>
+  <div class="sub-date" id="hdr-weekday">—</div>
+  <div class="tap-hint">▼ tap to pick another date</div>
+</div>
+
+<!-- ═══ SCREEN: TRACKER ═══ -->
+
+<div class="screen active" id="screen-tracker">
+  <div class="section-title">WORKERS — CHECK WHO WORKED TODAY</div>
+  <div id="workers-list"></div>
+  <div class="save-area">
+    <button class="btn-save" onclick="saveDay()">💾 SAVE DAY</button>
+    <div class="save-status" id="save-status"></div>
+  </div>
+</div>
+
+<!-- ═══ SCREEN: SETTINGS ═══ -->
+
+<div class="screen" id="screen-settings">
+  <div class="settings-wrap">
+    <h2>⚙️ SETTINGS</h2>
+    <div id="name-edits"></div>
+    <button class="btn-save-names" onclick="saveNames()">SAVE NAMES</button>
+
+```
+<div class="drive-section">
+  <h3>☁️ Google Drive Sync</h3>
+  <p>Connect Google Drive to save all data in the cloud. After restart, data stays safe. Free, no account needed beyond a Google account.</p>
+  <div class="drive-status">
+    <div class="status-dot" id="drive-dot"></div>
+    <span class="status-label" id="drive-label">Not connected</span>
+  </div>
+  <button class="btn-drive" onclick="connectDrive()">
+    <svg width="20" height="20" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+    Connect Google Drive
+  </button>
+  <p id="drive-instructions" style="margin-top:12px;font-size:12px;color:var(--muted);display:none;line-height:1.7;"></p>
+</div>
+```
+
+  </div>
+</div>
+
+<!-- ═══ SCREEN: MONTHLY ═══ -->
+
+<div class="screen" id="screen-monthly">
+  <div class="reports-wrap">
+    <h2>📅 MONTHLY REPORTS</h2>
+    <div class="month-nav">
+      <button onclick="changeReportMonth(-1)">◀</button>
+      <div class="month-label" id="report-month-label">—</div>
+      <button onclick="changeReportMonth(1)">▶</button>
+    </div>
+    <div id="monthly-list"></div>
+  </div>
+</div>
+
+<!-- ═══ SCREEN: PREVIOUS SAVES ═══ -->
+
+<div class="screen" id="screen-previous">
+  <div class="reports-wrap">
+    <h2>🗂️ PREVIOUS SAVES</h2>
+    <div id="previous-list"></div>
+  </div>
+</div>
+
+<!-- ═══ BOTTOM NAV ═══ -->
+
+<nav class="bottom-nav">
+  <button class="nav-btn active" id="nav-tracker" onclick="showScreen('tracker')">
+    <span class="nav-icon">📋</span>TODAY
+  </button>
+  <button class="nav-btn" id="nav-settings" onclick="showScreen('settings')">
+    <span class="nav-icon">⚙️</span>SETTINGS
+  </button>
+  <button class="nav-btn" id="nav-monthly" onclick="showScreen('monthly')">
+    <span class="nav-icon">📅</span>MONTHLY
+  </button>
+  <button class="nav-btn" id="nav-previous" onclick="showScreen('previous')">
+    <span class="nav-icon">🗂️</span>PREVIOUS
+  </button>
+</nav>
+
+<script>
+// ═══════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════
+const DEFAULT_NAMES = ['Worker 1','Worker 2','Worker 3','Worker 4','Worker 5','Worker 6','Worker 7','Worker 8','Worker 9','Worker 10'];
+let state = {
+  names: [...DEFAULT_NAMES],
+  currentDate: todayStr(),
+  checks: {},    // { "YYYY-MM-DD": [bool x10] }
+  saves: {},     // { "YYYY-MM-DD": { names, checks, savedAt } }
+  driveConnected: false,
+  driveToken: null,
+  driveFolderId: null
+};
+
+let reportMonth = new Date();
+
+// ═══════════════════════════════════════════
+//  HELPERS
+// ═══════════════════════════════════════════
+function todayStr() {
+  return new Date().toISOString().slice(0,10);
+}
+function fmtDate(str) {
+  const d = new Date(str + 'T12:00:00');
+  return d.toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+}
+function fmtDateShort(str) {
+  const d = new Date(str + 'T12:00:00');
+  return d.toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'});
+}
+function getMonthKey(str) { return str.slice(0,7); } // YYYY-MM
+
+// ═══════════════════════════════════════════
+//  PERSIST (localStorage as fallback)
+// ═══════════════════════════════════════════
+function persistSave() {
+  localStorage.setItem('wt_state', JSON.stringify(state));
+  if (state.driveConnected) driveUpload();
+}
+function persistLoad() {
+  const raw = localStorage.getItem('wt_state');
+  if (raw) {
+    try { Object.assign(state, JSON.parse(raw)); } catch(e){}
+  }
+}
+
+// ═══════════════════════════════════════════
+//  GOOGLE DRIVE INTEGRATION
+// ═══════════════════════════════════════════
+const DRIVE_CLIENT_ID = ''; // user fills this
+const SCOPES = 'https://www.googleapis.com/auth/drive.file';
+const DATA_FILENAME = 'worktracker_data.json';
+
+function connectDrive() {
+  if (!DRIVE_CLIENT_ID) {
+    // Show instructions since no client ID configured
+    document.getElementById('drive-instructions').style.display = 'block';
+    document.getElementById('drive-instructions').innerHTML = `
+      <strong style="color:var(--text)">How to set up FREE Google Drive sync:</strong><br><br>
+      1. Go to <a href="https://console.cloud.google.com" target="_blank" style="color:var(--accent)">console.cloud.google.com</a><br>
+      2. Create a new project (free)<br>
+      3. Enable "Google Drive API"<br>
+      4. Create OAuth credentials → Web App<br>
+      5. Copy your Client ID<br>
+      6. Replace the DRIVE_CLIENT_ID variable in this file's code with your ID<br><br>
+      <strong style="color:var(--text)">Meanwhile:</strong> Data is saved locally in your browser and won't disappear unless you clear browser data. For full persistence, use the Google Drive setup above.
+    `;
+    return;
+  }
+  // Real OAuth flow
+  const url = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${DRIVE_CLIENT_ID}&redirect_uri=${encodeURIComponent(location.origin + location.pathname)}&response_type=token&scope=${encodeURIComponent(SCOPES)}`;
+  window.location.href = url;
+}
+
+function checkDriveToken() {
+  const hash = window.location.hash;
+  if (hash.includes('access_token=')) {
+    const params = new URLSearchParams(hash.slice(1));
+    state.driveToken = params.get('access_token');
+    state.driveConnected = true;
+    window.location.hash = '';
+    updateDriveUI();
+    driveDownload().then(() => { renderAll(); });
+    persistSave();
+    showSuccess('Google Drive connected! 🎉');
+  }
+}
+
+async function driveUpload() {
+  if (!state.driveToken) return;
+  const content = JSON.stringify(state);
+  const metadata = { name: DATA_FILENAME, mimeType: 'application/json' };
+  const form = new FormData();
+  form.append('metadata', new Blob([JSON.stringify(metadata)], {type:'application/json'}));
+  form.append('file', new Blob([content], {type:'application/json'}));
+
+  if (state.driveFileId) {
+    await fetch(`https://www.googleapis.com/upload/drive/v3/files/${state.driveFileId}?uploadType=multipart`, {
+      method: 'PATCH', headers: { Authorization: `Bearer ${state.driveToken}` }, body: form
+    });
+  } else {
+    const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+      method: 'POST', headers: { Authorization: `Bearer ${state.driveToken}` }, body: form
+    });
+    const j = await r.json();
+    state.driveFileId = j.id;
+    localStorage.setItem('wt_state', JSON.stringify(state));
+  }
+}
+
+async function driveDownload() {
+  if (!state.driveToken) return;
+  // find file
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files?q=name='${DATA_FILENAME}'&spaces=drive`, {
+    headers: { Authorization: `Bearer ${state.driveToken}` }
+  });
+  const j = await r.json();
+  if (j.files && j.files.length > 0) {
+    state.driveFileId = j.files[0].id;
+    const r2 = await fetch(`https://www.googleapis.com/drive/v3/files/${state.driveFileId}?alt=media`, {
+      headers: { Authorization: `Bearer ${state.driveToken}` }
+    });
+    const data = await r2.json();
+    Object.assign(state, data);
+    state.driveToken = state.driveToken; // keep fresh token
+  }
+}
+
+function updateDriveUI() {
+  document.getElementById('drive-dot').classList.toggle('connected', state.driveConnected);
+  document.getElementById('drive-label').textContent = state.driveConnected ? 'Connected to Google Drive ✓' : 'Not connected';
+}
+
+// ═══════════════════════════════════════════
+//  DATE PICKER
+// ═══════════════════════════════════════════
+function openDatePicker() {
+  document.getElementById('dp-input').value = state.currentDate;
+  renderRecentDates();
+  document.getElementById('date-picker-overlay').classList.add('show');
+}
+function closeDatePicker() {
+  document.getElementById('date-picker-overlay').classList.remove('show');
+}
+function confirmDate() {
+  const val = document.getElementById('dp-input').value;
+  if (val) { state.currentDate = val; renderHeader(); renderWorkers(); }
+  closeDatePicker();
+}
+function renderRecentDates() {
+  const list = document.getElementById('recent-dates-list');
+  // last 7 days
+  const days = [];
+  for (let i = 0; i < 14; i++) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    days.push(d.toISOString().slice(0,10));
+  }
+  list.innerHTML = days.map(d => {
+    const saved = state.saves[d] ? '✓ saved' : '';
+    return `<button class="recent-date-btn" onclick="selectRecentDate('${d}')">${fmtDateShort(d)} <span style="color:var(--green);float:right">${saved}</span></button>`;
+  }).join('');
+}
+function selectRecentDate(d) {
+  document.getElementById('dp-input').value = d;
+}
+
+// ═══════════════════════════════════════════
+//  RENDER HEADER
+// ═══════════════════════════════════════════
+function renderHeader() {
+  const d = new Date(state.currentDate + 'T12:00:00');
+  const day = d.getDate().toString().padStart(2,'0');
+  const mon = d.toLocaleDateString('en-US',{month:'short'}).toUpperCase();
+  const yr = d.getFullYear();
+  document.getElementById('hdr-date').textContent = `${day} ${mon} ${yr}`;
+  document.getElementById('hdr-weekday').textContent = d.toLocaleDateString('en-US',{weekday:'long'});
+}
+
+// ═══════════════════════════════════════════
+//  WORKERS LIST
+// ═══════════════════════════════════════════
+function renderWorkers() {
+  const list = document.getElementById('workers-list');
+  const checks = state.checks[state.currentDate] || new Array(10).fill(false);
+  // If there's a saved version for today, preload it
+  if (state.saves[state.currentDate]) {
+    const saved = state.saves[state.currentDate].checks;
+    // merge: use current checks if user has modified, else saved
+    if (!state.checks[state.currentDate]) {
+      state.checks[state.currentDate] = [...saved];
+    }
+  }
+  const cur = state.checks[state.currentDate] || new Array(10).fill(false);
+  list.innerHTML = state.names.map((name, i) => {
+    const checked = cur[i] ? 'checked' : '';
+    return `
+    <div class="worker-row">
+      <span class="worker-num">${i+1}</span>
+      <span class="worker-name ${name.startsWith('Worker') && name === DEFAULT_NAMES[i] ? 'empty' : ''}">${name}</span>
+      <div class="check-wrap">
+        <div class="check-box ${checked}" onclick="toggleCheck(${i})" id="chk-${i}">
+          <span class="tick">✓</span>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function toggleCheck(i) {
+  if (!state.checks[state.currentDate]) state.checks[state.currentDate] = new Array(10).fill(false);
+  state.checks[state.currentDate][i] = !state.checks[state.currentDate][i];
+  const box = document.getElementById('chk-'+i);
+  box.classList.toggle('checked', state.checks[state.currentDate][i]);
+}
+
+// ═══════════════════════════════════════════
+//  SAVE DAY
+// ═══════════════════════════════════════════
+function saveDay() {
+  const checks = state.checks[state.currentDate] || new Array(10).fill(false);
+  const worked = state.names.filter((_,i) => checks[i]);
+  state.saves[state.currentDate] = {
+    date: state.currentDate,
+    names: [...state.names],
+    checks: [...checks],
+    savedAt: new Date().toISOString(),
+    workedCount: worked.length
+  };
+  persistSave();
+  const status = document.getElementById('save-status');
+  status.textContent = `✓ Saved — ${worked.length} worker(s) marked for ${fmtDateShort(state.currentDate)}`;
+  status.className = 'save-status ok';
+  setTimeout(() => { status.textContent = ''; }, 4000);
+}
+
+// ═══════════════════════════════════════════
+//  SCREEN SWITCHING
+// ═══════════════════════════════════════════
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('screen-'+name).classList.add('active');
+  document.getElementById('nav-'+name).classList.add('active');
+  if (name === 'monthly') renderMonthly();
+  if (name === 'previous') renderPrevious();
+  if (name === 'settings') renderSettings();
+}
+
+// ═══════════════════════════════════════════
+//  SETTINGS
+// ═══════════════════════════════════════════
+function renderSettings() {
+  const wrap = document.getElementById('name-edits');
+  wrap.innerHTML = state.names.map((name, i) =>
+    `<div class="name-edit-row">
+      <span>${i+1}</span>
+      <input type="text" id="name-edit-${i}" value="${name}" placeholder="Worker ${i+1} name">
+    </div>`
+  ).join('');
+  updateDriveUI();
+}
+function saveNames() {
+  state.names = state.names.map((_,i) => document.getElementById('name-edit-'+i).value || DEFAULT_NAMES[i]);
+  persistSave();
+  renderWorkers();
+  showSuccess('Names saved! ✓');
+}
+
+// ═══════════════════════════════════════════
+//  MONTHLY REPORTS
+// ═══════════════════════════════════════════
+function changeReportMonth(dir) {
+  reportMonth.setMonth(reportMonth.getMonth() + dir);
+  renderMonthly();
+}
+function renderMonthly() {
+  const yr = reportMonth.getFullYear();
+  const mo = reportMonth.getMonth();
+  const monthKey = `${yr}-${String(mo+1).padStart(2,'0')}`;
+  document.getElementById('report-month-label').textContent =
+    reportMonth.toLocaleDateString('en-US',{month:'long',year:'numeric'}).toUpperCase();
+
+  const days = Object.keys(state.saves).filter(d => d.startsWith(monthKey)).sort();
+  const list = document.getElementById('monthly-list');
+  if (days.length === 0) {
+    list.innerHTML = `<div class="empty-state">No saves for this month yet.</div>`;
+    return;
+  }
+
+  // Summary card
+  const totalWorked = days.reduce((sum, d) => sum + (state.saves[d].workedCount || 0), 0);
+  const uniqueWorkers = new Set();
+  days.forEach(d => {
+    state.saves[d].names.forEach((n,i) => { if(state.saves[d].checks[i]) uniqueWorkers.add(n); });
+  });
+
+  list.innerHTML = `
+    <div class="report-card" style="border-left-color:var(--accent)">
+      <div class="rc-info">
+        <div class="rc-date">MONTHLY SUMMARY</div>
+        <div class="rc-meta">${days.length} days recorded · ${totalWorked} total shifts</div>
+      </div>
+      <button class="btn-open-report" onclick="generateMonthlyPDF('${monthKey}')">OPEN PDF</button>
+    </div>
+    ${days.map(d => {
+      const s = state.saves[d];
+      const worked = s.names.filter((_,i) => s.checks[i]);
+      return `<div class="report-card">
+        <div class="rc-info">
+          <div class="rc-date">${fmtDateShort(d)}</div>
+          <div class="rc-meta">${worked.length} worked: ${worked.join(', ') || '—'}</div>
+        </div>
+        <button class="btn-open-report" onclick="generateDayPDF('${d}')">OPEN</button>
+      </div>`;
+    }).join('')}
+  `;
+}
+
+// ═══════════════════════════════════════════
+//  PREVIOUS SAVES
+// ═══════════════════════════════════════════
+function renderPrevious() {
+  const days = Object.keys(state.saves).sort().reverse();
+  const list = document.getElementById('previous-list');
+  if (days.length === 0) {
+    list.innerHTML = `<div class="empty-state">No saved days yet.<br>Save a day from the main screen.</div>`;
+    return;
+  }
+  list.innerHTML = days.map(d => {
+    const s = state.saves[d];
+    const worked = s.names.filter((_,i) => s.checks[i]);
+    return `<div class="report-card">
+      <div class="rc-info">
+        <div class="rc-date">${fmtDateShort(d)}</div>
+        <div class="rc-meta">${worked.length} worked · saved ${new Date(s.savedAt).toLocaleTimeString()}</div>
+      </div>
+      <button class="btn-open-report" onclick="generateDayPDF('${d}')">OPEN PDF</button>
+    </div>`;
+  }).join('');
+}
+
+// ═══════════════════════════════════════════
+//  PDF GENERATION
+// ═══════════════════════════════════════════
+function generateDayPDF(dateStr) {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit:'mm', format:'a4' });
+  const save = state.saves[dateStr];
+  if (!save) { alert('No save found for this date.'); return; }
+
+  const worked = save.names.filter((_,i) => save.checks[i]);
+  const notWorked = save.names.filter((_,i) => !save.checks[i] && !save.names[i].startsWith('Worker'));
+
+  // Header bar
+  doc.setFillColor(240, 192, 64);
+  doc.rect(0, 0, 210, 30, 'F');
+
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(22);
+  doc.setTextColor(0,0,0);
+  doc.text('DAILY WORK REPORT', 15, 14);
+
+  doc.setFontSize(11);
+  doc.setTextColor(40,40,40);
+  doc.text(fmtDate(dateStr), 15, 22);
+
+  // Metadata box
+  doc.setFillColor(245,245,245);
+  doc.rect(10, 35, 190, 22, 'F');
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(10);
+  doc.setTextColor(100,100,100);
+  doc.text('GENERATED ON', 15, 43);
+  doc.text('WORKERS PRESENT', 80, 43);
+  doc.text('WORKERS ABSENT', 145, 43);
+
+  doc.setFont('helvetica','normal');
+  doc.setFontSize(12);
+  doc.setTextColor(20,20,20);
+  doc.text(new Date().toLocaleDateString('en-US'), 15, 52);
+  doc.text(String(worked.length), 80, 52);
+  doc.text(String(save.names.filter(n => !n.startsWith('Worker')).length - worked.length), 145, 52);
+
+  // Workers table
+  let y = 68;
+  doc.setFillColor(30,30,30);
+  doc.rect(10, y, 190, 9, 'F');
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(10);
+  doc.setTextColor(240,192,64);
+  doc.text('#', 15, y+6.5);
+  doc.text('NAME', 25, y+6.5);
+  doc.text('STATUS', 155, y+6.5);
+  y += 9;
+
+  save.names.forEach((name, i) => {
+    const present = save.checks[i];
+    const rowBg = i % 2 === 0 ? [255,255,255] : [248,248,248];
+    doc.setFillColor(...rowBg);
+    doc.rect(10, y, 190, 9, 'F');
+
+    doc.setFont('helvetica','normal');
+    doc.setFontSize(10);
+    doc.setTextColor(40,40,40);
+    doc.text(String(i+1), 15, y+6.5);
+    doc.text(name, 25, y+6.5);
+
+    if (present) {
+      doc.setFillColor(76, 175, 80);
+      doc.roundedRect(150, y+1.5, 42, 6, 1, 1, 'F');
+      doc.setTextColor(255,255,255);
+      doc.setFont('helvetica','bold');
+      doc.text('✓ WORKED', 155, y+6.5);
+    } else {
+      doc.setFillColor(220, 220, 220);
+      doc.roundedRect(150, y+1.5, 42, 6, 1, 1, 'F');
+      doc.setTextColor(120,120,120);
+      doc.setFont('helvetica','normal');
+      doc.text('— ABSENT', 155, y+6.5);
+    }
+    y += 9;
+  });
+
+  // Summary section
+  y += 10;
+  doc.setFillColor(240,192,64);
+  doc.rect(10, y, 190, 8, 'F');
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(11);
+  doc.setTextColor(0,0,0);
+  doc.text(`TOTAL WORKERS PRESENT: ${worked.length} / ${save.names.filter(n => !n.startsWith('Worker') || save.names.indexOf(n) < state.names.filter(n2=>!n2.startsWith('Worker')).length + worked.length).length}`, 15, y+5.5);
+
+  // Footer
+  doc.setFontSize(9);
+  doc.setTextColor(150,150,150);
+  doc.setFont('helvetica','normal');
+  doc.text('Work Tracker — Generated automatically', 15, 285);
+  doc.text(`Page 1 of 1`, 180, 285);
+
+  doc.save(`work-report-${dateStr}.pdf`);
+}
+
+function generateMonthlyPDF(monthKey) {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit:'mm', format:'a4' });
+  const days = Object.keys(state.saves).filter(d => d.startsWith(monthKey)).sort();
+  if (days.length === 0) { alert('No data for this month.'); return; }
+
+  const [yr, mo] = monthKey.split('-');
+  const monthName = new Date(`${monthKey}-01`).toLocaleDateString('en-US',{month:'long',year:'numeric'}).toUpperCase();
+
+  // Header
+  doc.setFillColor(240, 192, 64);
+  doc.rect(0, 0, 210, 30, 'F');
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(22);
+  doc.setTextColor(0,0,0);
+  doc.text('MONTHLY WORK REPORT', 15, 14);
+  doc.setFontSize(12);
+  doc.text(monthName, 15, 23);
+
+  // Stats
+  const totalDays = days.length;
+  const totalShifts = days.reduce((s,d) => s + (state.saves[d].workedCount||0), 0);
+
+  doc.setFillColor(245,245,245);
+  doc.rect(10, 35, 190, 22, 'F');
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(10);
+  doc.setTextColor(100,100,100);
+  doc.text('DAYS RECORDED', 15, 43);
+  doc.text('TOTAL SHIFTS', 80, 43);
+  doc.text('REPORT DATE', 145, 43);
+  doc.setFont('helvetica','normal');
+  doc.setFontSize(12);
+  doc.setTextColor(20,20,20);
+  doc.text(String(totalDays), 15, 52);
+  doc.text(String(totalShifts), 80, 52);
+  doc.text(new Date().toLocaleDateString('en-US'), 145, 52);
+
+  // Per-worker summary
+  const workerStats = {};
+  state.names.forEach(n => { workerStats[n] = 0; });
+  days.forEach(d => {
+    const s = state.saves[d];
+    s.names.forEach((n,i) => { if(s.checks[i]) workerStats[n] = (workerStats[n]||0)+1; });
+  });
+
+  let y = 68;
+  doc.setFillColor(30,30,30);
+  doc.rect(10, y, 190, 9, 'F');
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(10);
+  doc.setTextColor(240,192,64);
+  doc.text('WORKER NAME', 15, y+6.5);
+  doc.text('DAYS WORKED', 110, y+6.5);
+  doc.text('ATTENDANCE %', 155, y+6.5);
+  y += 9;
+
+  state.names.forEach((name, i) => {
+    const dw = workerStats[name] || 0;
+    const pct = totalDays > 0 ? Math.round((dw/totalDays)*100) : 0;
+    const rowBg = i%2===0 ? [255,255,255]:[248,248,248];
+    doc.setFillColor(...rowBg);
+    doc.rect(10, y, 190, 9, 'F');
+    doc.setFont('helvetica','normal');
+    doc.setFontSize(10);
+    doc.setTextColor(40,40,40);
+    doc.text(name, 15, y+6.5);
+    doc.text(String(dw), 110, y+6.5);
+
+    // pct bar
+    const barW = Math.round((pct/100)*50);
+    doc.setFillColor(220,220,220);
+    doc.rect(150, y+2, 50, 5, 'F');
+    doc.setFillColor(76,175,80);
+    if (barW > 0) doc.rect(150, y+2, barW, 5, 'F');
+    doc.setTextColor(40,40,40);
+    doc.text(`${pct}%`, 204, y+6.5, {align:'right'});
+    y += 9;
+  });
+
+  // Day by day breakdown
+  y += 12;
+  if (y < 240) {
+    doc.setFont('helvetica','bold');
+    doc.setFontSize(13);
+    doc.setTextColor(40,40,40);
+    doc.text('DAY BY DAY BREAKDOWN', 15, y);
+    y += 8;
+
+    days.forEach(d => {
+      if (y > 270) { doc.addPage(); y = 20; }
+      const s = state.saves[d];
+      const worked = s.names.filter((_,i) => s.checks[i]);
+      doc.setFont('helvetica','bold');
+      doc.setFontSize(9);
+      doc.setTextColor(80,80,80);
+      doc.text(fmtDateShort(d) + ' —', 15, y);
+      doc.setFont('helvetica','normal');
+      doc.setTextColor(40,40,40);
+      const text = worked.length > 0 ? worked.join(', ') : 'No workers';
+      doc.text(text, 55, y);
+      y += 7;
+    });
+  }
+
+  doc.setFontSize(9);
+  doc.setTextColor(150,150,150);
+  doc.text('Work Tracker — Monthly Report', 15, 285);
+  doc.save(`monthly-report-${monthKey}.pdf`);
+}
+
+// ═══════════════════════════════════════════
+//  UI HELPERS
+// ═══════════════════════════════════════════
+function showSuccess(msg) {
+  document.getElementById('success-msg').textContent = msg;
+  document.getElementById('success-overlay').classList.add('show');
+  setTimeout(() => document.getElementById('success-overlay').classList.remove('show'), 2200);
+}
+
+function renderAll() {
+  renderHeader();
+  renderWorkers();
+  updateDriveUI();
+}
+
+// ═══════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════
+persistLoad();
+checkDriveToken();
+renderAll();
+</script>
+
+</body>
+</html>
